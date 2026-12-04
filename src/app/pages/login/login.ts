@@ -1,0 +1,4 @@
+import { Component, inject, signal } from '@angular/core';import { FormsModule } from '@angular/forms';import { Router, RouterLink } from '@angular/router';import { finalize } from 'rxjs';import { AuthService } from '../../services/auth-service';
+@Component({selector:'app-login',imports:[FormsModule,RouterLink],templateUrl:'./login.html'})
+export class Login {private auth=inject(AuthService);private router=inject(Router);email=signal('');password=signal('');error=signal('');ocupado=signal(false);
+ ingresar(){if(this.ocupado())return;this.error.set('');this.ocupado.set(true);this.auth.login(this.email(),this.password()).pipe(finalize(()=>this.ocupado.set(false))).subscribe({next:()=>this.router.navigate(['/']),error:e=>this.error.set(e.status===401?'Correo o contraseña incorrectos':'No se pudo conectar con la API')});}}

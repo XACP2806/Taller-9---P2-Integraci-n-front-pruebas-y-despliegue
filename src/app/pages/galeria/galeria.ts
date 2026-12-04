@@ -1,0 +1,15 @@
+import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';import { RouterLink } from '@angular/router';import { finalize } from 'rxjs';
+import { AuthService } from '../../services/auth-service';import { FotosService } from '../../services/fotos-service';import { Foto } from '../../models/foto';
+@Component({selector:'app-galeria',imports:[FormsModule,RouterLink],templateUrl:'./galeria.html'})
+export class Galeria implements OnInit {
+ auth=inject(AuthService);private service=inject(FotosService);
+ fotos=signal<Foto[]>([]);total=signal(0);page=signal(1);limit=signal(12);paginas=computed(()=>Math.max(1,Math.ceil(this.total()/this.limit())));
+ cargando=signal(false);busqueda=signal('');private filtro='';error=signal('');mensaje=signal('');eliminando=signal<number|null>(null);guardando=signal<number|null>(null);calificaciones:Record<number,number|null>={};
+ ngOnInit(){if(this.auth.autenticado())this.cargar();}
+ buscar(){if(this.cargando())return;this.filtro=this.busqueda().trim();this.page.set(1);this.cargar();}
+ cambiarPagina(delta:number){const siguiente=this.page()+delta;if(this.cargando()||siguiente<1||siguiente>this.paginas())return;this.cargar(siguiente);}
+ cargar(pagina=this.page()){this.error.set('');this.cargando.set(true);this.service.listar({q:this.filtro,page:pagina,limit:this.limit()}).pipe(finalize(()=>this.cargando.set(false))).subscribe({next:p=>{this.fotos.set(p.data);this.total.set(p.total);this.page.set(p.page);this.limit.set(p.limit);this.calificaciones=Object.fromEntries(p.data.map(f=>[f.id,f.calificacion]));},error:()=>this.error.set('No se pudieron cargar las fotos. Comprueba la conexión e inicia sesión.')});}
+ guardarCalificacion(foto:Foto){if(this.guardando()!==null)return;this.error.set('');this.mensaje.set('');const valor=this.calificaciones[foto.id];if(valor===null||!Number.isFinite(valor)||valor<0||valor>5){this.error.set('La calificación debe ser un número entre 0 y 5');return;}this.guardando.set(foto.id);this.service.actualizarCalificacion(foto.id,valor).pipe(finalize(()=>this.guardando.set(null))).subscribe({next:actualizada=>{this.fotos.update(lista=>lista.map(f=>f.id===actualizada.id?actualizada:f));this.calificaciones[foto.id]=actualizada.calificacion;this.mensaje.set('Calificación guardada');},error:e=>{this.calificaciones[foto.id]=foto.calificacion;this.error.set(e.status===403?'Solo el autor o un administrador puede editar esta foto':[].concat(e.error?.message??'No se pudo guardar la calificación').join('. '));}});}
+ eliminar(foto:Foto){if(this.eliminando()!==null)return;this.eliminando.set(foto.id);this.error.set('');this.service.eliminar(foto.id).pipe(finalize(()=>this.eliminando.set(null))).subscribe({next:()=>{const ultima=Math.max(1,Math.ceil((this.total()-1)/this.limit()));this.cargar(Math.min(this.page(),ultima));},error:e=>this.error.set(e.status===403?'Solo un admin puede eliminar':'No se pudo eliminar la foto')});}
+}
